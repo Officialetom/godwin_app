@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simple Online Voting System</title>
+
+  <style>
+    :root{
+      --bg: #f6f8fc;
+      --card: #ffffff;
+      --border: #e5e7eb;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --accent: #3b82f6;
+      --success: #10b981;
+    }
+
+    body{
+      margin:0;
+      font-family: Poppins, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    header{
+      background:white;
+      padding:16px 22px;
+      border-bottom:1px solid var(--border);
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      position:sticky;
+      top:0;
+    }
+
+    nav button{
+      background:transparent;
+      border:none;
+      padding:10px 14px;
+      font-size:14px;
+      cursor:pointer;
+      border-radius:6px;
+      color: var(--muted);
+      font-family: Poppins, sans-serif;
+    }
+
+    nav button.active{
+      background: var(--accent);
+      color:white;
+    }
+
+    main{
+      padding:24px;
+      display:grid;
+      grid-template-columns: 1fr 300px;
+      gap:24px;
+    }
+
+    .card{
+      background: var(--card);
+      padding:20px;
+      border-radius:10px;
+      border:1px solid var(--border);
+    }
+
+    h2{ margin-top:0; }
+
+    /* HOME PAGE */
+    .grid{
+      display:grid;
+      grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
+      gap:16px;
+    }
+
+    .category{
+      border:1px solid var(--border);
+      background:white;
+      padding:14px;
+      border-radius:8px;
+    }
+
+    .category button{
+      background: var(--accent);
+      color:white;
+      padding:8px 12px;
+      border:none;
+      border-radius:6px;
+      margin-top:10px;
+      cursor:pointer;
+    }
+
+    /* Candidates */
+    .candidate{
+      border:1px solid var(--border);
+      padding:12px;
+      border-radius:8px;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      background:white;
+      margin-bottom:10px;
+    }
+
+    .btn{
+      border:none;
+      padding:8px 12px;
+      border-radius:6px;
+      cursor:pointer;
+    }
+
+    .primary{
+      background: var(--accent);
+      color:white;
+    }
+
+    /* Bar chart */
+    .bar{
+      height:10px;
+      background:#e5e7eb;
+      border-radius:5px;
+      overflow:hidden;
+    }
+    .bar i{
+      display:block;
+      height:100%;
+      background: var(--accent);
+    }
+
+    @media(max-width:900px){
+      main{
+        grid-template-columns:1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+<header>
+  <h2>Online Voting System</h2>
+
+  <nav>
+    <button data-view="home" class="active">Home</button>
+    <button data-view="vote">Vote</button>
+    <button data-view="results">Results</button>
+    <button data-view="admin"><a href="/admin/">Admin</a></button>
+  </nav>
+</header>
+
+<main>
+  <section id="content">
+    <div id="view-home" class="card view">
+      <h2>Voting Categories</h2>
+      <div class="grid" id="categoriesList"></div>
+    </div>
+
+    <div id="view-vote" class="card view" style="display:none">
+      <h2 id="voteTitle">Vote</h2>
+      <select id="voteCategorySelect"></select>
+      <div id="candidatesList" style="margin-top:15px"></div>
+    </div>
+
+    <div id="view-results" class="card view" style="display:none">
+      <h2>Results</h2>
+      <div id="resultsList"></div>
+    </div>
+
+    <div id="view-admin" class="card view" style="display:none">
+      <h2>Admin Panel (Backend available in Django)</h2>
+      <p style="color:var(--muted)">Use your Django admin page to add categories and candidates.</p>
+    </div>
+  </section>
+
+  <aside class="card">
+    <h3>Quick Links</h3>
+    <button class="btn" onclick="switchView('home')">Home</button>
+    <button class="btn" onclick="switchView('vote')">Vote</button>
+    <button class="btn" onclick="switchView('results')">Results</button>
+  </aside>
+</main>
+
+<script>
+function getCookie(name){
+  let cookieValue = null;
+  if(document.cookie && document.cookie !== ""){
+    const cookies = document.cookie.split(";");
+    for(let cookie of cookies){
+      cookie = cookie.trim();
+      if(cookie.substring(0, name.length + 1) === (name + "=")){
+        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+        break;
+      }
+    }
+  }
+  return cookieValue;
+}
+const csrftoken = getCookie("csrftoken");
+
+/* --- VIEW SWITCHER --- */
+function switchView(view){
+  document.querySelectorAll(".view").forEach(v=>v.style.display="none");
+  document.getElementById("view-"+view).style.display="block";
+  document.querySelectorAll("nav button").forEach(btn=>btn.classList.remove("active"));
+  document.querySelector(`nav button[data-view="${view}"]`).classList.add("active");
+}
+
+async function renderCategories(){
+  const res = await fetch("/api/categories/");
+  const data = await res.json();
+
+  const list = document.getElementById("categoriesList");
+  list.innerHTML = "";
+
+  data.categories.forEach(cat=>{
+    const div = document.createElement("div");
+    div.className = "category";
+    div.innerHTML = `
+      <h3>${cat.name}</h3>
+      <button onclick="openVote('${cat.slug}', '${cat.name}')">View Candidates</button>
+    `;
+    list.appendChild(div);
+  });
+}
+
+/* --- LOAD CANDIDATES FOR CATEGORY --- */
+async function openVote(catId, catName){
+  switchView("vote");
+
+  document.getElementById("voteTitle").textContent = "Vote — " + catName;
+
+  const res = await fetch(`/api/categories/${catId}/candidates/`);
+  const data = await res.json();
+
+  const list = document.getElementById("candidatesList");
+  list.innerHTML = "";
+
+  data.candidates.forEach(c=>{
+    const div = document.createElement("div");
+    div.className = "candidate";
+    div.innerHTML = `
+      <span>${c.name}</span>
+      <button class="btn primary" onclick="castVote('${catId}', ${c.id})">Vote</button>
+    `;
+    list.appendChild(div);
+  });
+}
+
+/* --- SUBMIT VOTE --- */
+async function castVote(catId, candidateId){
+  if(!confirm("Are you sure you want to vote?")) return;
+
+  await fetch("/api/vote/", {
+    method: "POST",
+    headers:{
+      "Content-Type": "application/json",
+      "X-CSRFToken": csrftoken
+    },
+    body: JSON.stringify({
+      category: catId,
+      candidate_id: candidateId
+    })
+  });
+
+  alert("Vote submitted!");
+  renderResults();
+}
+
+/* --- LOAD RESULTS --- */
+async function renderResults(){
+  const res = await fetch("/api/results/");
+  const data = await res.json();
+
+  const box = document.getElementById("resultsList");
+  box.innerHTML = "";
+
+  data.results.forEach(cat=>{
+    const div = document.createElement("div");
+    div.className = "card";
+    div.innerHTML = `<h3>${cat.name}</h3>`;
+
+    cat.candidates.forEach(c=>{
+      div.innerHTML += `
+        <p>${c.name}: ${c.votes} votes (${c.percent}%)</p>
+        <div class="bar"><i style="width:${c.percent}%"></i></div>
+      `;
+    });
+
+    box.appendChild(div);
+  });
+}
+
+/* --- BOOT --- */
+async function boot(){
+  await renderCategories();
+  await renderResults();
+}
+boot();
+</script>
+
+</body>
+</html>
